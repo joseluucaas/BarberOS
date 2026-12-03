@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  OWNER
+  PROFESSIONAL
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum ScheduleBlockType {
+  BREAK
+  DAY_OFF
+  PERSONAL
+  OTHER
+}
+
+enum NotificationChannel {
+  WHATSAPP
+  IN_APP
+}
+
+enum NotificationRecipientType {
+  CLIENT
+  PROFESSIONAL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ
+}
+
+model Barbershop {
+  id        Int      @id @default(autoincrement())
+  email     String
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  clients       Client[]
+  services      Service[]
+  clientBlocks  ClientBlock[]
+  notifications Notification[]
+}
+
+model User {
+  id             Int       @id @default(autoincrement())
+  name           String
+  email          String
+  passwordHash   String
+  role           UserRole
+  isProfessional Boolean   @default(false)
+  isActive       Boolean   @default(true)
+  deactivatedAt  DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  barbershopId Int
+  barbershop   Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Restrict)
+
+  professionalServices ProfessionalService[]
+  appointments         Appointment[]         @relation("ProfessionalAppointments")
+  workingHours         WorkingHours[]
+  scheduleBlocks       ScheduleBlock[]
+  refreshTokens        RefreshToken[]
+
+  @@unique([barbershopId, email])
+  @@unique([id, barbershopId])
+  @@index([barbershopId, isActive, role])
+}
+
+model Client {
+  id        Int      @id @default(autoincrement())
+  name      String
+  phone     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  barbershopId Int
+  barbershop   Barbershop @relation(fields: [barbershopId], references: [id])
+
+  appointments Appointment[] @relation("ClientAppointments")
+  clientBlock  ClientBlock?
+
+  @@unique([barbershopId, phone])
+  @@unique([id, barbershopId])
+}
+
+model Service {
+  id              Int      @id @default(autoincrement())
+  name            String
+  price           Decimal  @db.Decimal(10, 2)
+  durationMinutes Int
+  description     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  barbershopId Int
+  barbershop   Barbershop @relation(fields: [barbershopId], references: [id])
+
+  professionalServices ProfessionalService[]
+  appointments         Appointment[]
+
+  @@unique([barbershopId, name])
+  @@unique([id, barbershopId])
+}
+
+model ProfessionalService {
+  id             Int      @id @default(autoincrement())
+  barbershopId   Int
+  professionalId Int
+  serviceId      Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  professional User    @relation(fields: [professionalId, barbershopId], references: [id, barbershopId], onDelete: Cascade)
+  service      Service @relation(fields: [serviceId, barbershopId], references: [id, barbershopId], onDelete: Cascade)
+
+  @@unique([professionalId, serviceId])
+  @@index([barbershopId])
+}
+
+model Appointment {
+  id              Int               @id @default(autoincrement())
+  barbershopId    Int
+  clientId        Int
+  professionalId  Int
+  serviceId       Int
+  startAt         DateTime
+  endAt           DateTime
+  price           Decimal           @db.Decimal(10, 2)
+  durationMinutes Int
+  status          AppointmentStatus @default(SCHEDULED)
+  notes           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  client       Client  @relation("ClientAppointments", fields: [clientId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  professional User    @relation("ProfessionalAppointments", fields: [professionalId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+  service      Service @relation(fields: [serviceId, barbershopId], references: [id, barbershopId], onDelete: Restrict)
+
+  @@index([barbershopId, startAt])
+  @@index([professionalId, startAt])
+  @@index([clientId, startAt])
+}
+
+model WorkingHours {
+  id             Int      @id @default(autoincrement())
+  barbershopId   Int
+  professionalId Int
+  dayOfWeek      Int
+  startTime      String
+  endTime        String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  professional User @relation(fields: [professionalId, barbershopId], references: [id, barbershopId], onDelete: Cascade)
+
+  @@unique([professionalId, dayOfWeek, startTime])
+  @@index([barbershopId, professionalId])
+}
+
+model ScheduleBlock {
+  id             Int               @id @default(autoincrement())
+  barbershopId   Int
+  professionalId Int
+  type           ScheduleBlockType
+  startAt        DateTime
+  endAt          DateTime
+  description    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  professional User @relation(fields: [professionalId, barbershopId], references: [id, barbershopId], onDelete: Cascade)
+
+  @@index([barbershopId, professionalId, startAt])
+}
+
+model ClientBlock {
+  id           Int       @id @default(autoincrement())
+  barbershopId Int
+  clientId     Int
+  reason       String
+  expiresAt    DateTime?
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  client     Client     @relation(fields: [clientId, barbershopId], references: [id, barbershopId], onDelete: Cascade)
+
+  @@unique([clientId, barbershopId])
+  @@index([barbershopId, isActive])
+}
+
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Notification {
+  id            Int                       @id @default(autoincrement())
+  barbershopId  Int
+  appointmentId Int?
+  recipientType NotificationRecipientType
+  recipientId   Int
+  channel       NotificationChannel
+  status        NotificationStatus        @default(PENDING)
+  title         String?
+  body          String
+  scheduledFor  DateTime?
+  sentAt        DateTime?
+  readAt        DateTime?
+  attempts      Int                       @default(0)
+  lastError     String?
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  @@index([barbershopId, status, scheduledFor])
+  @@index([barbershopId, recipientType, recipientId])
+  @@index([appointmentId])
+}

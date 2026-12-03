@@ -1,5 +1,5 @@
 {
-  "name": "saasbarber",
+  "name": "BarberOS-BackEnd",
   "version": "1.0.0",
   "description": "API de backend do BarberOS, uma plataforma SaaS multiempresa para gerenciamento de barbearias, agendamento de horários, administração de profissionais e gestão de clientes.",
   "main": "src/server.js",
@@ -49,6 +49,7 @@
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.1",
+    "google-auth-library": "^11.3.4",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "winston": "^3.19.0",
